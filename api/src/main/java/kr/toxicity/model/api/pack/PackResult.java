@@ -14,6 +14,7 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.UnmodifiableView;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.*;
 import java.util.stream.Stream;
@@ -117,6 +118,10 @@ public final class PackResult {
 
     /**
      * Calculates and returns the SHA-256 hash of the pack content as a UUID.
+     * <p>
+     * Covers every file's path as well as its bytes: renaming a bone renames its item model file
+     * without changing its content, and the pack must still be rewritten then.
+     * </p>
      *
      * @return the hash UUID
      * @since 1.15.2
@@ -127,7 +132,11 @@ public final class PackResult {
             if (uuid != null) return uuid;
             try {
                 var sha = MessageDigest.getInstance("SHA-256");
-                stream().map(PackByte::bytes).forEach(sha::update);
+                stream().forEach(packByte -> {
+                    sha.update(packByte.path().path().getBytes(StandardCharsets.UTF_8));
+                    sha.update((byte) 0);
+                    sha.update(packByte.bytes());
+                });
                 return uuid = UUID.nameUUIDFromBytes(sha.digest());
             } catch (Exception e) {
                 return uuid = UUID.randomUUID();

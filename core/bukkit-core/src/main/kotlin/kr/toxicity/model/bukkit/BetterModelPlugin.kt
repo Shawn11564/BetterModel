@@ -21,6 +21,7 @@ import kr.toxicity.model.api.pack.PackZipper
 import kr.toxicity.model.api.version.MinecraftVersion
 import kr.toxicity.model.bukkit.command.startBukkitCommand
 import kr.toxicity.model.bukkit.configuration.PluginConfiguration
+import kr.toxicity.model.bukkit.script.SoundScript
 import kr.toxicity.model.bukkit.util.ADVENTURE_PLATFORM
 import kr.toxicity.model.bukkit.util.audience
 import kr.toxicity.model.bukkit.util.registerListener
@@ -63,6 +64,7 @@ abstract class BetterModelPlugin : AbstractBetterModelPlugin() {
 
     override fun onEnable() {
         props.managers.values.forEach(GlobalManager::start)
+        SoundScript.register() // before the first model load (ServerLoadEvent) builds animation scripts
         ADVENTURE_PLATFORM
         if (isSnapshot) warn(
             "This build is dev version: be careful to use it!".toComponent(),

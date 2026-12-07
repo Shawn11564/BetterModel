@@ -131,8 +131,7 @@ public record ModelAnimation(
         set.computeIfAbsent(0F, _ -> new ArrayList<>()).add(AnimationScript.EMPTY);
         set.computeIfAbsent(tickTime(), _ -> new ArrayList<>()).add(AnimationScript.EMPTY);
         animator.stream()
-            .filter(f -> f.point().hasScript())
-            .forEach(d -> Arrays.stream(d.point().script().split("\n"))
+            .forEach(d -> scriptLines(d).stream()
                 .map(placeholder)
                 .map(BetterModel.platform().manager(ScriptManager.class)::build)
                 .filter(Objects::nonNull)
@@ -151,6 +150,26 @@ public record ModelAnimation(
             length(),
             List.of(array)
         );
+    }
+
+    /**
+     * The script lines one effects keyframe runs. A timeline (instruction) keyframe runs its own lines;
+     * a sound keyframe runs {@code sound{id=<effect>}} for each sound it names, so Blockbench's sound
+     * keyframes play through the {@code sound} script. An effect may carry extra script metadata after
+     * the id, e.g. {@code dungeons:ogre.roar;volume=2;pitch=0.8}.
+     *
+     * @param keyframe the keyframe
+     * @return the script lines, possibly empty
+     */
+    static @NotNull List<String> scriptLines(@NotNull ModelKeyframe keyframe) {
+        if (keyframe.channel() == KeyframeChannel.SOUND) {
+            return keyframe.dataPoints().stream()
+                .filter(ModelDatapoint::hasEffect)
+                .map(point -> "sound{id=" + point.effect() + "}")
+                .toList();
+        }
+        if (!keyframe.point().hasScript()) return List.of();
+        return Arrays.asList(keyframe.point().script().split("\n"));
     }
 
     /**

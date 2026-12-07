@@ -26,6 +26,7 @@ import java.util.Objects;
  * @param y the y-coordinate value or script
  * @param z the z-coordinate value or script
  * @param script the script string (used for sound/particle effects)
+ * @param effect the effect id of a sound or particle keyframe (for a sound, the sound event id)
  * @since 1.15.2
  */
 @ApiStatus.Internal
@@ -33,8 +34,29 @@ public record ModelDatapoint(
     @Nullable JsonPrimitive x,
     @Nullable JsonPrimitive y,
     @Nullable JsonPrimitive z,
-    @Nullable String script
+    @Nullable String script,
+    @Nullable String effect
 ) {
+
+    /**
+     * Checks if this data point names an effect (a sound event id for a sound keyframe).
+     *
+     * @return true if a non-blank effect is present
+     */
+    public boolean hasEffect() {
+        return effect != null && !effect.isBlank();
+    }
+
+    /**
+     * Returns the effect id.
+     *
+     * @return the effect, trimmed
+     * @throws NullPointerException if no effect is present
+     */
+    @Override
+    public @NotNull String effect() {
+        return Objects.requireNonNull(effect).trim();
+    }
 
     /**
      * Checks if this data point contains a script.

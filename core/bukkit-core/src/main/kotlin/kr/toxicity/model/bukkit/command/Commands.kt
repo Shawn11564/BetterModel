@@ -220,6 +220,7 @@ private fun spawn(context: CommandContext<AudiencePlayer>) {
     }.takeIf {
         it.isValid
     }?.let { entity ->
+        entity.isSilent = true // only the model's own sounds: no husk groans under a custom model
         model.create(entity.wrap(), TrackerModifier.DEFAULT) { tracker -> tracker.scaler(ModelScaler.entity().multiply(scale.toFloat())) }
     } ?: audience.warn("Entity spawning has been blocked.")
 }

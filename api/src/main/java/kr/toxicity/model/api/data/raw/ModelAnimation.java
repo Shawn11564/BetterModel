@@ -9,7 +9,7 @@ package kr.toxicity.model.api.data.raw;
 
 import com.google.gson.JsonPrimitive;
 import com.google.gson.annotations.SerializedName;
-import it.unimi.dsi.fastutil.objects.ObjectAVLTreeSet;
+import it.unimi.dsi.fastutil.floats.Float2ObjectAVLTreeMap;
 import kr.toxicity.model.api.BetterModel;
 import kr.toxicity.model.api.animation.AnimationIterator;
 import kr.toxicity.model.api.animation.AnimationProgress;
@@ -24,6 +24,7 @@ import kr.toxicity.model.api.script.AnimationScript;
 import kr.toxicity.model.api.script.BlueprintScript;
 import kr.toxicity.model.api.script.TimeScript;
 import kr.toxicity.model.api.util.InterpolationUtil;
+import kr.toxicity.model.api.util.MathUtil;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -115,23 +116,28 @@ public record ModelAnimation(
     }
 
     private @NotNull BlueprintScript toScript(@NotNull ModelAnimator animator, @NotNull ModelPlaceholder placeholder) {
-        var set = new ObjectAVLTreeSet<TimeScript>();
-        set.add(TimeScript.EMPTY);
-        set.add(TimeScript.EMPTY.time(length()));
-        animator.stream()
-            .filter(f -> f.point().hasScript())
-            .map(d -> AnimationScript.of(Arrays.stream(placeholder.parseVariable(d.point().script()).split("\n"))
-                .map(BetterModel.platform().manager(ScriptManager.class)::build)
+        // Keyed by frame: keyframes on the same frame (or on frame 0 / the last frame, where the empty
+        // bounds sit) are merged into one script. A sorted set of TimeScripts kept only one per frame.
+        var byFrame = new Float2ObjectAVLTreeMap<List<AnimationScript>>(MathUtil.FRAME_COMPARATOR);
+        byFrame.put(0F, new ArrayList<>());
+        byFrame.put(length(), new ArrayList<>());
+        var manager = BetterModel.platform().manager(ScriptManager.class);
+        animator.stream().forEach(keyframe -> {
+            var scripts = scriptLines(keyframe, placeholder).stream()
+                .map(manager::build)
                 .filter(Objects::nonNull)
-                .toList())
-                .time(d.time()))
-            .forEach(set::add);
-        var array = new TimeScript[set.size()];
+                .toList();
+            if (scripts.isEmpty()) return;
+            var list = byFrame.get(keyframe.time());
+            if (list == null) byFrame.put(keyframe.time(), list = new ArrayList<>());
+            list.addAll(scripts);
+        });
+        var array = new TimeScript[byFrame.size()];
         var before = 0F;
         var i = 0;
-        for (TimeScript timeScript : set) {
-            var t = timeScript.time();
-            array[i++] = timeScript.time(InterpolationUtil.roundTime(t - before));
+        for (var entry : byFrame.float2ObjectEntrySet()) {
+            var t = entry.getFloatKey();
+            array[i++] = AnimationScript.of(entry.getValue()).time(InterpolationUtil.roundTime(t - before));
             before = t;
         }
         return new BlueprintScript(
@@ -140,6 +146,27 @@ public record ModelAnimation(
             length(),
             List.of(array)
         );
+    }
+
+    /**
+     * The script lines one effects keyframe runs. A timeline (instruction) keyframe runs its own lines;
+     * a sound keyframe runs {@code sound{id=<effect>}} for each sound it names, so Blockbench's sound
+     * keyframes play through the {@code sound} script. An effect may carry extra script metadata after
+     * the id, e.g. {@code dungeons:ogre.roar;volume=2;pitch=0.8}.
+     *
+     * @param keyframe the keyframe
+     * @param placeholder the model's placeholders
+     * @return the script lines, possibly empty
+     */
+    static @NotNull List<String> scriptLines(@NotNull ModelKeyframe keyframe, @NotNull ModelPlaceholder placeholder) {
+        if (keyframe.channel() == KeyframeChannel.SOUND) {
+            return keyframe.dataPoints().stream()
+                .filter(ModelDatapoint::hasEffect)
+                .map(point -> "sound{id=" + placeholder.parseVariable(point.effect()) + "}")
+                .toList();
+        }
+        if (!keyframe.point().hasScript()) return List.of();
+        return Arrays.asList(placeholder.parseVariable(keyframe.point().script()).split("\n"));
     }
 
     /**
